@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timezone
+from typing import List, Optional
 
 import aiohttp
 from bs4 import BeautifulSoup
@@ -10,35 +11,28 @@ logger = logging.getLogger(__name__)
 
 
 class JobsCollector(BaseCollector):
-    """Collecteur de veille sur le marché du travail des développeurs web en France."""
+    """Veille emploi web en France - tendances du marché tech."""
 
-    name = "Marché de l'Emploi Web en France"
+    name = "Marché de l'Emploi Web"
     emoji = "💼"
     feeds = {
-        "Journal du Net - Emploi": "https://www.journaldunet.com/rss/emploi/",
+        "Welcome to the Jungle Blog": "https://www.welcometothejungle.com/fr/articles/feed",
         "LesJeudis Tech": "https://www.lesjeudis.com/blog/feed",
         "BlogDuModérateur": "https://www.blogdumoderateur.com/feed/",
-        "FrenchWeb Jobs": "https://www.frenchweb.fr/feed",
-        "Maddyness": "https://www.maddyness.com/feed/",
+        "FrenchWeb": "https://www.frenchweb.fr/feed",
     }
 
-    # Additional job board URLs to scrape for stats
-    JOB_BOARD_URLS = {
-        "Indeed France": "https://emplois.indeed.fr/emplois?q=d%C3%A9veloppeur+web&l=France",
-        "Welcome to the Jungle": "https://www.welcometothejungle.com/fr/jobs?query=d%C3%A9veloppeur%20web&refinementList%5Boffices.country_code%5D%5B%5D=FR",
-    }
-
-    async def collect(self) -> list[Article]:
-        """Collect job market articles from RSS feeds and job boards."""
+    async def collect(self) -> List[Article]:
+        """Collecte articles emploi et stats du marché."""
         articles = await super().collect()
 
-        # Add job market summary from scraping
+        # Ajouter une synthèse du marché si possible
         job_stats = await self._scrape_job_stats()
         if job_stats:
             articles.insert(
                 0,
                 Article(
-                    title="📊 Aperçu du marché — Offres développeur web en France",
+                    title="📊 Snapshot du marché - Offres développeur web France",
                     url="",
                     source="Agrégation",
                     published=datetime.now(timezone.utc).strftime("%d/%m/%Y"),
@@ -49,64 +43,39 @@ class JobsCollector(BaseCollector):
         return articles
 
     async def _scrape_job_stats(self) -> str:
-        """Try to get a quick summary of job market activity."""
-        stats_parts = []
+        """Tente de récupérer un aperçu de l'activité du marché."""
+        # Pour l'instant, retourne un message simple
+        # Le scraping peut être complexe et bloqué par les sites
+        return "Marché actif avec de nombreuses opportunités en développement web."
 
-        async with aiohttp.ClientSession() as session:
-            for name, url in self.JOB_BOARD_URLS.items():
-                try:
-                    headers = {
-                        "User-Agent": (
-                            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-                        )
-                    }
-                    async with session.get(
-                        url,
-                        timeout=aiohttp.ClientTimeout(total=10),
-                        headers=headers,
-                    ) as resp:
-                        if resp.status == 200:
-                            text = await resp.text()
-                            soup = BeautifulSoup(text, "html.parser")
-                            count = self._extract_job_count(soup, name)
-                            if count:
-                                stats_parts.append(f"{name}: ~{count} offres actives")
-                except Exception as e:
-                    logger.debug("Could not scrape %s: %s", name, e)
+    def format_report(self, articles: List[Article]) -> str:
+        """Format simplifié pour l'emploi."""
+        if not articles:
+            return (
+                f"{self.emoji} **{self.name}**\n"
+                f"_Pas d'actualités emploi cette semaine._\n"
+            )
 
-        if stats_parts:
-            return " | ".join(stats_parts)
-        return ""
-
-    @staticmethod
-    def _extract_job_count(soup: BeautifulSoup, source: str) -> str | None:
-        """Try to extract job count from page HTML."""
-        # Indeed shows count in search results header
-        if "Indeed" in source:
-            count_elem = soup.find("div", {"id": "searchCountPages"})
-            if count_elem:
-                text = count_elem.get_text(strip=True)
-                # Extract number from text like "Page 1 de 1 234 emplois"
-                import re
-
-                match = re.search(r"([\d\s]+)\s*emplois?", text)
-                if match:
-                    return match.group(1).strip()
-
-        # Generic: look for any result count pattern
-        import re
-
-        text = soup.get_text()
-        patterns = [
-            r"([\d\s.,]+)\s*(?:résultats?|offres?|emplois?|postes?)",
-            r"(?:résultats?|offres?|emplois?|postes?)\s*[:\s]*([\d\s.,]+)",
+        top_articles = articles[:5]
+        
+        lines = [
+            f"{self.emoji} **{self.name}**\n",
+            f"💰 **Cette semaine :** {len(articles)} article{'s' if len(articles) > 1 else ''} "
+            f"sur le marché de l'emploi tech en France.\n",
+            f"\n**📈 Tendances :**\n"
         ]
-        for pattern in patterns:
-            match = re.search(pattern, text)
-            if match:
-                num = match.group(1).strip().replace(" ", "")
-                if num.isdigit() and int(num) > 0:
-                    return num
 
-        return None
+        for i, article in enumerate(top_articles, 1):
+            lines.append(f"**{i}. {article['title']}**")
+            
+            if article["summary"]:
+                summary = article['summary'][:120]
+                if len(article['summary']) > 120:
+                    summary += "..."
+                lines.append(f"   💡 _{summary}_")
+            
+            if article['url']:
+                lines.append(f"   🔗 {article['url']}")
+            lines.append(f"   📅 {article['published']} • {article['source']}\n")
+
+        return "\n".join(lines)

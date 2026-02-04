@@ -2,7 +2,7 @@ import asyncio
 import logging
 from abc import ABC, abstractmethod
 from datetime import datetime, timedelta, timezone
-from typing import TypedDict
+from typing import TypedDict, Optional, Dict, List
 
 import aiohttp
 import feedparser
@@ -25,12 +25,12 @@ class BaseCollector(ABC):
 
     name: str = "Base"
     emoji: str = "📰"
-    feeds: dict[str, str] = {}
+    feeds: Dict[str, str] = {}
 
-    async def collect(self) -> list[Article]:
+    async def collect(self) -> List[Article]:
         """Collect articles from all configured RSS feeds."""
         cutoff = datetime.now(timezone.utc) - timedelta(days=LOOKBACK_DAYS)
-        articles: list[Article] = []
+        articles: List[Article] = []
 
         async with aiohttp.ClientSession() as session:
             tasks = [
@@ -54,9 +54,9 @@ class BaseCollector(ABC):
         source_name: str,
         url: str,
         cutoff: datetime,
-    ) -> list[Article]:
+    ) -> List[Article]:
         """Fetch and parse a single RSS feed."""
-        articles: list[Article] = []
+        articles: List[Article] = []
         try:
             async with session.get(url, timeout=aiohttp.ClientTimeout(total=15)) as resp:
                 if resp.status != 200:
@@ -93,7 +93,7 @@ class BaseCollector(ABC):
         return articles
 
     @staticmethod
-    def _parse_date(entry) -> datetime | None:
+    def _parse_date(entry) -> Optional[datetime]:
         """Extract publication date from a feed entry."""
         for attr in ("published_parsed", "updated_parsed"):
             parsed = getattr(entry, attr, None)
@@ -110,21 +110,53 @@ class BaseCollector(ABC):
 
         return BeautifulSoup(text, "html.parser").get_text(separator=" ", strip=True)
 
-    def format_report(self, articles: list[Article]) -> str:
+    def format_report(self, articles: List[Article]) -> str:
         """Format collected articles into a readable report section."""
         if not articles:
-            return f"{self.emoji} **{self.name}**\n_Aucun article cette semaine._\n"
+            return f"{self.emoji} **{self.name}**\n_Aucune actualité cette semaine._\n"
 
-        lines = [f"{self.emoji} **{self.name}** ({len(articles)} articles)\n"]
+        # Limiter à 5 articles max pour une lecture digeste
+        top_articles = articles[:5]
+        
+        lines = [
+            f"{self.emoji} **{self.name}**\n",
+            f"📊 *{len(articles)} articles collectés — Top {len(top_articles)} de la semaine*\n"
+        ]
 
-        for i, article in enumerate(articles, 1):
-            lines.append(
-                f"**{i}. {article['title']}**\n"
-                f"   🔗 {article['url']}\n"
-                f"   📅 {article['published']} — _{article['source']}_"
-            )
+        # Synthèse rapide des thèmes
+        lines.append(self._generate_summary(top_articles))
+        lines.append("\n**📌 Articles principaux :**\n")
+
+        for i, article in enumerate(top_articles, 1):
+            # Format plus compact et lisible
+            lines.append(f"**{i}. {article['title']}**")
             if article["summary"]:
-                lines.append(f"   > {article['summary']}")
-            lines.append("")
+                # Limiter le résumé à 150 caractères pour plus de clarté
+                summary = article['summary'][:150]
+                if len(article['summary']) > 150:
+                    summary += "..."
+                lines.append(f"   💡 _{summary}_")
+            lines.append(f"   🔗 [Lire l'article]({article['url']})")
+            lines.append(f"   📅 {article['published']} • {article['source']}\n")
 
         return "\n".join(lines)
+
+    def _generate_summary(self, articles: List[Article]) -> str:
+        """Génère une synthèse des articles."""
+        if not articles:
+            return ""
+        
+        # Compter les sources uniques
+        sources = set(article['source'] for article in articles)
+        
+        summary_parts = [
+            f"🔍 **En bref :** Cette semaine, {len(articles)} actualités de {len(sources)} sources.",
+        ]
+        
+        # Ajouter une phrase d'accroche basée sur le nombre d'articles
+        if len(articles) >= 10:
+            summary_parts.append("Semaine très active dans ce domaine !")
+        elif len(articles) >= 5:
+            summary_parts.append("Belle activité cette semaine.")
+        
+        return " ".join(summary_parts)

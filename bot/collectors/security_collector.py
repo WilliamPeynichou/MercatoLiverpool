@@ -1,20 +1,54 @@
-from bot.collectors.base import BaseCollector
+from typing import List
+from bot.collectors.base import BaseCollector, Article
 
 
 class SecurityCollector(BaseCollector):
-    """Collecteur de veille sur la sécurité web."""
+    """Veille sécurité - vulnérabilités, alertes et bonnes pratiques pour devs."""
 
-    name = "Sécurité Web"
+    name = "Sécurité & Vulnérabilités"
     emoji = "🔒"
     feeds = {
-        "The Hacker News": "https://feeds.feedburner.com/TheHackersNews",
-        "Krebs on Security": "https://krebsonsecurity.com/feed/",
+        # Sources françaises prioritaires
         "CERT-FR Alertes": "https://www.cert.ssi.gouv.fr/alerte/feed/",
         "CERT-FR Avis": "https://www.cert.ssi.gouv.fr/avis/feed/",
-        "OWASP Blog": "https://owasp.org/feed.xml",
+        
+        # Sources internationales majeures
+        "The Hacker News": "https://feeds.feedburner.com/TheHackersNews",
+        "Krebs on Security": "https://krebsonsecurity.com/feed/",
         "Bleeping Computer": "https://www.bleepingcomputer.com/feed/",
-        "Dark Reading": "https://www.darkreading.com/rss.xml",
-        "Security Weekly": "https://securityweekly.com/feed/",
-        "Schneier on Security": "https://www.schneier.com/feed/atom/",
-        "PortSwigger Research": "https://portswigger.net/research/rss",
+        
+        # Recherche et outils
+        "OWASP": "https://owasp.org/feed.xml",
+        "PortSwigger": "https://portswigger.net/research/rss",
     }
+    
+    def format_report(self, articles: List[Article]) -> str:
+        """Format adapté pour les alertes de sécurité."""
+        if not articles:
+            return (
+                f"{self.emoji} **{self.name}**\n"
+                f"_Aucune alerte majeure cette semaine._\n"
+            )
+
+        top_articles = articles[:5]
+        
+        lines = [
+            f"{self.emoji} **{self.name}**\n",
+            f"⚠️ **Cette semaine :** {len(articles)} alerte{'s' if len(articles) > 1 else ''} "
+            f"et mise{'s' if len(articles) > 1 else ''} à jour de sécurité.\n",
+            f"\n**🛡️ Points d'attention :**\n"
+        ]
+
+        for i, article in enumerate(top_articles, 1):
+            lines.append(f"**{i}. {article['title']}**")
+            
+            if article["summary"]:
+                summary = article['summary'][:120]
+                if len(article['summary']) > 120:
+                    summary += "..."
+                lines.append(f"   ⚠️ _{summary}_")
+            
+            lines.append(f"   🔗 {article['url']}")
+            lines.append(f"   📅 {article['published']} • {article['source']}\n")
+
+        return "\n".join(lines)

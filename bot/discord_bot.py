@@ -102,16 +102,22 @@ def create_bot() -> VeilleBot:
     async def cmd_aide(ctx: commands.Context) -> None:
         """Afficher l'aide du bot."""
         help_text = (
-            "📋 **Commandes du Bot de Veille**\n\n"
-            "**!veille** — Générer un rapport de veille immédiat\n"
-            "**!status** — Voir le statut du bot et la date du prochain rapport\n"
-            "**!aide** — Afficher ce message d'aide\n\n"
-            "📰 **Catégories surveillées:**\n"
-            "🤖 Intelligence Artificielle\n"
-            "⚙️ Frameworks & Développement Web\n"
-            "🔒 Sécurité Web\n"
-            "💼 Marché de l'Emploi Web en France\n\n"
-            "⏰ *Rapport automatique chaque lundi à 10h (Europe/Paris)*"
+            "# 🤖 Bot de Veille Technologique\n\n"
+            "Je collecte et synthétise l'actualité tech pour vous !\n\n"
+            "## 📝 Commandes disponibles\n\n"
+            "**!veille** → Générer un rapport de veille immédiat\n"
+            "**!status** → Voir le statut et le prochain rapport automatique\n"
+            "**!aide** → Afficher cette aide\n\n"
+            "## 📰 Catégories surveillées\n\n"
+            "🤖 **Intelligence Artificielle** — Dernières innovations IA\n"
+            "⚙️ **Frameworks & Dev Web** — Outils et technologies web\n"
+            "🔒 **Sécurité Web** — Vulnérabilités et bonnes pratiques\n"
+            "💼 **Emploi Web France** — Tendances du marché tech\n\n"
+            "## ⏰ Planification\n\n"
+            "📅 Rapport automatique chaque **lundi à 11h00** (heure de Paris)\n"
+            "📊 Top 5 articles par catégorie pour une lecture digeste\n"
+            "🎯 Synthèses en français, claires et concises\n\n"
+            "_Bon veillage ! 👀_"
         )
         await ctx.send(help_text)
 
