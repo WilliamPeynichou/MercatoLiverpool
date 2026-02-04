@@ -1,0 +1,9 @@
+services:
+  veille-bot:
+    build: .
+    container_name: veille-tech-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PYTHONUNBUFFERED=1

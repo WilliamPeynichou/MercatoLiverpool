@@ -1,0 +1,130 @@
+import asyncio
+import logging
+from abc import ABC, abstractmethod
+from datetime import datetime, timedelta, timezone
+from typing import TypedDict
+
+import aiohttp
+import feedparser
+
+from bot.config import LOOKBACK_DAYS
+
+logger = logging.getLogger(__name__)
+
+
+class Article(TypedDict):
+    title: str
+    url: str
+    source: str
+    published: str
+    summary: str
+
+
+class BaseCollector(ABC):
+    """Base class for all news collectors."""
+
+    name: str = "Base"
+    emoji: str = "📰"
+    feeds: dict[str, str] = {}
+
+    async def collect(self) -> list[Article]:
+        """Collect articles from all configured RSS feeds."""
+        cutoff = datetime.now(timezone.utc) - timedelta(days=LOOKBACK_DAYS)
+        articles: list[Article] = []
+
+        async with aiohttp.ClientSession() as session:
+            tasks = [
+                self._fetch_feed(session, source_name, url, cutoff)
+                for source_name, url in self.feeds.items()
+            ]
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        for result in results:
+            if isinstance(result, Exception):
+                logger.warning("Feed fetch failed: %s", result)
+                continue
+            articles.extend(result)
+
+        articles.sort(key=lambda a: a["published"], reverse=True)
+        return articles
+
+    async def _fetch_feed(
+        self,
+        session: aiohttp.ClientSession,
+        source_name: str,
+        url: str,
+        cutoff: datetime,
+    ) -> list[Article]:
+        """Fetch and parse a single RSS feed."""
+        articles: list[Article] = []
+        try:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                if resp.status != 200:
+                    logger.warning("HTTP %d for %s", resp.status, url)
+                    return articles
+                text = await resp.text()
+        except Exception as e:
+            logger.warning("Error fetching %s: %s", url, e)
+            return articles
+
+        feed = feedparser.parse(text)
+
+        for entry in feed.entries:
+            published = self._parse_date(entry)
+            if published and published < cutoff:
+                continue
+
+            summary = ""
+            if hasattr(entry, "summary"):
+                summary = self._clean_html(entry.summary)
+            if len(summary) > 200:
+                summary = summary[:197] + "..."
+
+            articles.append(
+                Article(
+                    title=entry.get("title", "Sans titre"),
+                    url=entry.get("link", ""),
+                    source=source_name,
+                    published=published.strftime("%d/%m/%Y") if published else "N/A",
+                    summary=summary,
+                )
+            )
+
+        return articles
+
+    @staticmethod
+    def _parse_date(entry) -> datetime | None:
+        """Extract publication date from a feed entry."""
+        for attr in ("published_parsed", "updated_parsed"):
+            parsed = getattr(entry, attr, None)
+            if parsed:
+                from time import mktime
+
+                return datetime.fromtimestamp(mktime(parsed), tz=timezone.utc)
+        return None
+
+    @staticmethod
+    def _clean_html(text: str) -> str:
+        """Remove HTML tags from text."""
+        from bs4 import BeautifulSoup
+
+        return BeautifulSoup(text, "html.parser").get_text(separator=" ", strip=True)
+
+    def format_report(self, articles: list[Article]) -> str:
+        """Format collected articles into a readable report section."""
+        if not articles:
+            return f"{self.emoji} **{self.name}**\n_Aucun article cette semaine._\n"
+
+        lines = [f"{self.emoji} **{self.name}** ({len(articles)} articles)\n"]
+
+        for i, article in enumerate(articles, 1):
+            lines.append(
+                f"**{i}. {article['title']}**\n"
+                f"   🔗 {article['url']}\n"
+                f"   📅 {article['published']} — _{article['source']}_"
+            )
+            if article["summary"]:
+                lines.append(f"   > {article['summary']}")
+            lines.append("")
+
+        return "\n".join(lines)
